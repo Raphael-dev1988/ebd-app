@@ -403,3 +403,12 @@ tbody tr:hover { background: #fffaf0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+
+/* ---------- perfil visualizador (somente leitura) ---------- */
+.readonly-banner {
+  padding: .85rem 1rem; border: 1px solid #e3cf8d; border-radius: .95rem;
+  color: var(--navy-deep);
+  background: linear-gradient(90deg, var(--gold-soft), #fdf3d3, var(--gold-soft));
+  font-size: .92rem;
+}
+input[readonly], textarea[readonly] { background: #f6f1e3; color: var(--muted); }

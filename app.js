@@ -210,6 +210,7 @@ const ACESSOS_DEMO = {
   "ALUNO-DEMO": { perfil: "aluno", idClasse: "1", nome: "Classe Jovens (demonstração)" },
   "PROF-DEMO": { perfil: "professor", idClasse: "1", nome: "Professora Exemplo" },
   "COORD-DEMO": { perfil: "coordenacao", idClasse: "todas", nome: "Coordenação (demonstração)" },
+  "VISUAL-DEMO": { perfil: "visualizador", idClasse: "todas", nome: "Visualização (demonstração)" },
 };
 
 function filtrarDados(sessao, banco) {
@@ -286,6 +287,7 @@ async function apiDados(sessao) {
 }
 
 async function apiSalvarChamada(sessao, lancamento) {
+  if (sessao?.perfil === "visualizador") return { ok: false, erro: "Seu acesso é somente para visualização." };
   if (!MODO_DEMO) return chamarAPI({ acao: "salvarChamada", codigo: sessao.codigo, ...lancamento });
 
   const banco = bancoDemo();
@@ -328,6 +330,7 @@ async function apiSalvarChamada(sessao, lancamento) {
 }
 
 async function apiMatricular(sessao, idClasse, nome) {
+  if (sessao?.perfil === "visualizador") return { ok: false, erro: "Seu acesso é somente para visualização." };
   if (!MODO_DEMO) return chamarAPI({ acao: "matricularAluno", codigo: sessao.codigo, idClasse, nome });
   const banco = bancoDemo();
   const novoId = Math.max(0, ...banco.alunos.map((aluno) => Number(aluno.id_aluno) || 0)) + 1;
@@ -349,6 +352,9 @@ function normalizarNome(nome) {
 async function apiTransferir(sessao, idAluno, idClasseDestino) {
   if (!MODO_DEMO) {
     return chamarAPI({ acao: "transferirAluno", codigo: sessao.codigo, idAluno, idClasseDestino });
+  }
+  if (sessao.perfil === "visualizador") {
+    return { ok: false, erro: "Seu acesso é somente para visualização." };
   }
   if (sessao.perfil !== "coordenacao") {
     return { ok: false, erro: "Somente a coordenação pode transferir alunos de sala. Peça para a secretaria ou para a coordenação fazer a transferência." };
@@ -393,6 +399,7 @@ function guardarPendencia(lancamento) {
 
 async function sincronizarPendencias(mostrarResultado = true) {
   if (MODO_DEMO || !estado.sessao || estado.sincronizando) return;
+  if (estado.sessao.perfil === "visualizador") return; // somente leitura: nada a enviar
   const lista = pendencias();
   if (!lista.length) {
     if (mostrarResultado) mostrarToast("Não há chamada pendente para enviar.");
@@ -438,6 +445,19 @@ function alunosAtivos(dados = estado.dados) {
 
 function classePorId(id) {
   return (estado.dados?.classes || []).find((classe) => String(classe.id_classe) === String(id));
+}
+
+function somenteVisualizacao() {
+  return estado.sessao?.perfil === "visualizador";
+}
+
+function rotuloPerfil(perfil) {
+  return {
+    aluno: "Aluno",
+    professor: "Professor",
+    coordenacao: "Coordenação",
+    visualizador: "Visualização",
+  }[perfil] || perfil;
 }
 
 function podeLancar(idClasse) {
@@ -510,7 +530,7 @@ function renderizar(moverFoco = true) {
           <div class="logo" aria-hidden="true">EBD</div>
           <div>
             <h1>${escapar(tituloAba())}</h1>
-            <p>${escapar(estado.sessao.nome || "EBD")}${CONFIG.NOME_IGREJA ? ` · ${escapar(CONFIG.NOME_IGREJA)}` : ""}</p>
+            <p>${escapar(estado.sessao.nome || "EBD")} · ${escapar(rotuloPerfil(estado.sessao.perfil))}${CONFIG.NOME_IGREJA ? ` · ${escapar(CONFIG.NOME_IGREJA)}` : ""}</p>
           </div>
           <div class="top-actions">
             <button class="icon-button" type="button" data-acao="recarregar" aria-label="Atualizar dados" title="Atualizar dados">↻</button>
@@ -603,6 +623,7 @@ function telaLogin() {
               <button class="demo-code" type="button" data-codigo-demo="ALUNO-DEMO">Aluno</button>
               <button class="demo-code" type="button" data-codigo-demo="PROF-DEMO">Professor</button>
               <button class="demo-code" type="button" data-codigo-demo="COORD-DEMO">Coordenação</button>
+              <button class="demo-code" type="button" data-codigo-demo="VISUAL-DEMO">Visualização</button>
             </div>
             <p class="small muted" style="margin:.65rem 0 0">Os nomes e números são fictícios e ficam só neste navegador.</p>
           </div>` : ""}
@@ -758,7 +779,7 @@ function telaInicio() {
       </figure>
     </section>
 
-    ${listaPendencias.length ? `
+    ${listaPendencias.length && !somenteVisualizacao() ? `
       <section class="card pending-card" style="margin-top:1rem" aria-labelledby="titulo-pendencia">
         <h2 class="section-title" id="titulo-pendencia" style="margin-top:0">Chamada aguardando envio</h2>
         <p>Há ${listaPendencias.length} lançamento(s) guardado(s) neste aparelho por falta de conexão.</p>
@@ -771,7 +792,9 @@ function telaInicio() {
       <p class="muted" style="margin-bottom:0">
         ${estado.sessao.perfil === "aluno"
           ? "Acompanhe sua classe e o devocional por aqui."
-          : "Use a aba Chamada para registrar presença, visitantes e oferta do domingo."}
+          : somenteVisualizacao()
+            ? "Seu acesso é somente para visualização: acompanhe as classes, as chamadas e os relatórios por aqui."
+            : "Use a aba Chamada para registrar presença, visitantes e oferta do domingo."}
       </p>
     </section>
 
@@ -786,7 +809,10 @@ function telaInicio() {
 
 function prepararChamada(idClassePreferida = null, dataISO = hojeISO()) {
   const classes = estado.dados?.classes || [];
-  const permitidas = classes.filter((classe) => podeLancar(classe.id_classe));
+  // Visualizador consulta a chamada de qualquer sala (sem salvar).
+  const permitidas = somenteVisualizacao()
+    ? classes
+    : classes.filter((classe) => podeLancar(classe.id_classe));
   const idClasse = String(
     idClassePreferida ||
     (estado.sessao.perfil === "professor" && estado.sessao.idClasse !== "todas"
@@ -824,6 +850,7 @@ function prepararChamada(idClassePreferida = null, dataISO = hojeISO()) {
     marcas,
     visitantes,
     oferta: chamadaExistente ? String(chamadaExistente.oferta).replace(".", ",") : "",
+    professorDoDia: chamadaExistente?.professor_do_dia || estado.sessao.nome,
     observacao: chamadaExistente?.observacao || "",
     jaExistia: Boolean(chamadaExistente),
     salvando: false,
@@ -841,7 +868,10 @@ function faltasSeguidas(idAluno) {
 function telaChamada() {
   if (!estado.chamada) prepararChamada();
   const chamada = estado.chamada;
-  const classes = (estado.dados.classes || []).filter((classe) => podeLancar(classe.id_classe));
+  const somenteLeitura = somenteVisualizacao();
+  const classes = somenteLeitura
+    ? (estado.dados.classes || [])
+    : (estado.dados.classes || []).filter((classe) => podeLancar(classe.id_classe));
   if (!classes.length) {
     return `<section class="card empty">Seu código não tem permissão para lançar chamada.</section>`;
   }
@@ -862,11 +892,13 @@ function telaChamada() {
       <div class="field">
         <label for="data-chamada">Data da aula</label>
         <input id="data-chamada" type="date" value="${escapar(chamada.dataISO)}" max="${somarDiasISO(hojeISO(), 7)}">
-        <span class="hint">Salvar de novo na mesma data e classe substitui o lançamento anterior.</span>
+        ${somenteLeitura ? "" : `<span class="hint">Salvar de novo na mesma data e classe substitui o lançamento anterior.</span>`}
       </div>
     </div>
 
-    ${chamada.jaExistia ? `<p class="success" role="status">Já existe lançamento para esta classe nesta data. Você está revisando/corrigindo esse registro.</p>` : ""}
+    ${somenteLeitura ? `<p class="readonly-banner" role="status">👁 Acesso somente para visualização — você pode consultar a chamada, sem alterar nada.</p>` : ""}
+    ${chamada.jaExistia && !somenteLeitura ? `<p class="success" role="status">Já existe lançamento para esta classe nesta data. Você está revisando/corrigindo esse registro.</p>` : ""}
+    ${chamada.jaExistia && somenteLeitura ? `<p class="success" role="status">Lançamento registrado para esta classe nesta data.</p>` : ""}
 
     <div class="stats" aria-label="Resumo da chamada">
       <div class="stat ok"><strong>${presentes}</strong><span>presentes</span></div>
@@ -884,16 +916,16 @@ function telaChamada() {
             ${faltasSeguidas(aluno.id_aluno) ? `<span class="badge badge-warning">3 faltas seguidas</span>` : ""}
           </div>
           <div class="attendance-actions" role="group" aria-label="Presença de ${escapar(aluno.nome_aluno)}">
-            <button class="mark-btn present" type="button" data-marcar="presente" data-aluno="${escapar(aluno.id_aluno)}" aria-pressed="${marca.presente === true}">✓ Presente</button>
-            <button class="mark-btn absent" type="button" data-marcar="ausente" data-aluno="${escapar(aluno.id_aluno)}" aria-pressed="${marca.presente === false}">× Ausente</button>
+            <button class="mark-btn present" type="button" data-marcar="presente" data-aluno="${escapar(aluno.id_aluno)}" aria-pressed="${marca.presente === true}" ${somenteLeitura ? "disabled" : ""}>✓ Presente</button>
+            <button class="mark-btn absent" type="button" data-marcar="ausente" data-aluno="${escapar(aluno.id_aluno)}" aria-pressed="${marca.presente === false}" ${somenteLeitura ? "disabled" : ""}>× Ausente</button>
           </div>
           <div class="toggle-row" role="group" aria-label="Materiais de ${escapar(aluno.nome_aluno)}">
-            <button class="toggle-btn" type="button" data-alternar="biblia" data-aluno="${escapar(aluno.id_aluno)}" aria-pressed="${Boolean(marca.biblia)}" ${marca.presente === false ? "disabled" : ""}>📖 Bíblia</button>
-            <button class="toggle-btn" type="button" data-alternar="revista" data-aluno="${escapar(aluno.id_aluno)}" aria-pressed="${Boolean(marca.revista)}" ${marca.presente === false ? "disabled" : ""}>📰 Revista</button>
+            <button class="toggle-btn" type="button" data-alternar="biblia" data-aluno="${escapar(aluno.id_aluno)}" aria-pressed="${Boolean(marca.biblia)}" ${somenteLeitura || marca.presente === false ? "disabled" : ""}>📖 Bíblia</button>
+            <button class="toggle-btn" type="button" data-alternar="revista" data-aluno="${escapar(aluno.id_aluno)}" aria-pressed="${Boolean(marca.revista)}" ${somenteLeitura || marca.presente === false ? "disabled" : ""}>📰 Revista</button>
           </div>
         </article>`;
       }).join("")}
-    </div>` : `<section class="card empty">Nenhum aluno ativo nesta classe. Matricule na aba Classes.</section>`}
+    </div>` : `<section class="card empty">Nenhum aluno ativo nesta classe.${somenteLeitura ? "" : " Matricule na aba Classes."}</section>`}
 
     <h2 class="section-title">Visitantes</h2>
     <section class="card">
@@ -902,10 +934,10 @@ function telaChamada() {
           <div><strong>${escapar(visitante.nome)}</strong>
             ${visitante.telefone || visitante.convidadoPor ? `<br><span class="muted small">${escapar([visitante.telefone, visitante.convidadoPor && `convidado por ${visitante.convidadoPor}`].filter(Boolean).join(" · "))}</span>` : ""}
           </div>
-          <button class="remove-btn" type="button" data-remover-visitante="${indice}" aria-label="Remover visitante ${escapar(visitante.nome)}">×</button>
+          ${somenteLeitura ? "" : `<button class="remove-btn" type="button" data-remover-visitante="${indice}" aria-label="Remover visitante ${escapar(visitante.nome)}">×</button>`}
         </li>`).join("")}
       </ul>` : `<p class="muted">Nenhum visitante registrado ainda.</p>`}
-      <form id="form-visitante">
+      ${somenteLeitura ? "" : `<form id="form-visitante">
         <div class="form-grid">
           <div class="field">
             <label for="visitante-nome">Nome do visitante</label>
@@ -922,7 +954,7 @@ function telaChamada() {
         </div>
         <button class="btn btn-secondary" type="submit">Adicionar visitante</button>
         <p class="small muted">Colete telefone somente se a pessoa autorizar contato posterior.</p>
-      </form>
+      </form>`}
     </section>
 
     <h2 class="section-title">Oferta e observações</h2>
@@ -930,20 +962,20 @@ function telaChamada() {
       <div class="form-grid">
         <div class="field">
           <label for="oferta">Oferta da classe (R$)</label>
-          <input id="oferta" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${escapar(chamada.oferta)}">
+          <input id="oferta" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${escapar(chamada.oferta)}" ${somenteLeitura ? "readonly" : ""}>
         </div>
         <div class="field">
           <label for="professor-dia">Professor do dia</label>
-          <input id="professor-dia" maxlength="100" value="${escapar(estado.sessao.nome)}">
+          <input id="professor-dia" maxlength="100" value="${escapar(chamada.professorDoDia || estado.sessao.nome)}" ${somenteLeitura ? "readonly" : ""}>
         </div>
       </div>
       <div class="field">
         <label for="observacao-chamada">Observação <span class="hint">(opcional)</span></label>
-        <textarea id="observacao-chamada" maxlength="500" placeholder="Ex.: lição aplicada, visita, motivo de cancelamento">${escapar(chamada.observacao)}</textarea>
+        <textarea id="observacao-chamada" maxlength="500" placeholder="Ex.: lição aplicada, visita, motivo de cancelamento" ${somenteLeitura ? "readonly" : ""}>${escapar(chamada.observacao)}</textarea>
       </div>
-      <button class="btn btn-primary btn-block" type="button" id="salvar-chamada" ${chamada.salvando ? "disabled" : ""}>
+      ${somenteLeitura ? "" : `<button class="btn btn-primary btn-block" type="button" id="salvar-chamada" ${chamada.salvando ? "disabled" : ""}>
         ${chamada.salvando ? "Salvando…" : MODO_DEMO ? "Salvar chamada de demonstração" : "Salvar chamada na planilha"}
-      </button>
+      </button>`}
     </section>`;
 }
 
@@ -955,6 +987,7 @@ function capturarCamposChamada() {
 }
 
 function ligarChamada() {
+  const somenteLeitura = somenteVisualizacao();
   document.querySelector("#classe-chamada")?.addEventListener("change", (evento) => {
     capturarCamposChamada();
     prepararChamada(evento.target.value, estado.chamada.dataISO);
@@ -967,6 +1000,7 @@ function ligarChamada() {
   });
   document.querySelectorAll("[data-marcar]").forEach((botao) => {
     botao.addEventListener("click", () => {
+      if (somenteLeitura) return;
       capturarCamposChamada();
       const id = botao.dataset.aluno;
       const atual = estado.chamada.marcas[id] || {};
@@ -982,6 +1016,7 @@ function ligarChamada() {
   });
   document.querySelectorAll("[data-alternar]").forEach((botao) => {
     botao.addEventListener("click", () => {
+      if (somenteLeitura) return;
       capturarCamposChamada();
       const id = botao.dataset.aluno;
       const campo = botao.dataset.alternar;
@@ -992,6 +1027,7 @@ function ligarChamada() {
   });
   document.querySelector("#form-visitante")?.addEventListener("submit", (evento) => {
     evento.preventDefault();
+    if (somenteLeitura) return;
     capturarCamposChamada();
     const nome = document.querySelector("#visitante-nome").value.trim();
     if (!nome) {
@@ -1017,6 +1053,10 @@ function ligarChamada() {
 }
 
 async function salvarChamadaAtual() {
+  if (somenteVisualizacao()) {
+    mostrarToast("Seu acesso é somente para visualização.", true);
+    return;
+  }
   capturarCamposChamada();
   const chamada = estado.chamada;
   const alunos = alunosAtivos().filter((aluno) => String(aluno.id_classe) === String(chamada.idClasse));
@@ -1154,7 +1194,7 @@ function telaClasses() {
   }
 
   return `
-    <p class="muted">Toque numa classe para ver os alunos${estado.sessao.perfil === "aluno" ? "" : " e matricular"}.</p>
+    <p class="muted">Toque numa classe para ver os alunos${estado.sessao.perfil === "aluno" || somenteVisualizacao() ? "" : " e matricular"}.</p>
     ${classes.length ? `<div class="class-grid">${classes.map((classe) => {
       const total = alunosAtivos().filter((aluno) => String(aluno.id_classe) === String(classe.id_classe)).length;
       return `<button class="card class-card" type="button" data-abrir-classe="${escapar(classe.id_classe)}">
@@ -1171,7 +1211,7 @@ function cartaoConta() {
     <h2 class="section-title">Conta e aparelho</h2>
     <section class="card">
       <p style="margin-top:0"><strong>${escapar(estado.sessao.nome)}</strong><br>
-      <span class="muted">${escapar({ aluno: "Aluno", professor: "Professor", coordenacao: "Coordenação" }[estado.sessao.perfil] || estado.sessao.perfil)}${MODO_DEMO ? " · demonstração" : ""}</span></p>
+      <span class="muted">${escapar(rotuloPerfil(estado.sessao.perfil))}${somenteVisualizacao() ? " · somente leitura" : ""}${MODO_DEMO ? " · demonstração" : ""}</span></p>
       <div class="btn-row">
         <button class="btn btn-secondary" type="button" data-acao="sair">Sair neste aparelho</button>
         ${MODO_DEMO ? `<button class="btn btn-danger" type="button" data-acao="reiniciar-demo">Reiniciar demonstração</button>` : ""}
@@ -1350,7 +1390,7 @@ function telaRelatorio() {
       </table>
     </div>
 
-    ${estado.sessao.perfil === "coordenacao" ? `
+    ${estado.sessao.perfil === "coordenacao" || somenteVisualizacao() ? `
       <h2 class="section-title">Ofertas de todas as classes</h2>
       <section class="card">
         ${classes.map((item) => {
