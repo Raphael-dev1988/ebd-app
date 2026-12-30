@@ -1,4 +1,4 @@
-const CACHE = "ebd-pwa-v2";
+const CACHE = "ebd-pwa-v3";
 const ARQUIVOS = [
   "./",
   "./index.html",

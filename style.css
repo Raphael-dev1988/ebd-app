@@ -299,6 +299,14 @@ input[aria-invalid="true"] { border-color: var(--bad); }
 .student-card { padding: .95rem; }
 .student-head { display: flex; align-items: flex-start; gap: .75rem; }
 .student-name { flex: 1; min-width: 0; margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.transfer-row { margin-top: .8rem; }
+.transfer-row .btn { min-height: 2.75rem; }
+.transfer-panel {
+  margin-top: .9rem; padding: .95rem; border: 1px solid #d9bd55; border-radius: 1rem;
+  background: linear-gradient(180deg, #fffdf4, var(--gold-soft));
+}
+.transfer-panel .field { margin-bottom: .4rem; }
+.transfer-panel .btn-row { margin-top: .7rem; }
 .badge {
   display: inline-flex; align-items: center; min-height: 1.7rem; padding: .2rem .6rem;
   border-radius: 999px; font-size: .76rem; font-weight: 780;

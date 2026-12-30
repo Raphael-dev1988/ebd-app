@@ -16,6 +16,7 @@ const estado = {
   mostrarReflexao: false,
   classeRelatorio: null,
   classeAberta: null,
+  transferencia: null,
   chamada: null,
   instalacao: null,
   sincronizando: false,
@@ -341,6 +342,41 @@ async function apiMatricular(sessao, idClasse, nome) {
   return { ok: true, idAluno: novoId };
 }
 
+function normalizarNome(nome) {
+  return String(nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+}
+
+async function apiTransferir(sessao, idAluno, idClasseDestino) {
+  if (!MODO_DEMO) {
+    return chamarAPI({ acao: "transferirAluno", codigo: sessao.codigo, idAluno, idClasseDestino });
+  }
+  if (sessao.perfil !== "coordenacao") {
+    return { ok: false, erro: "Somente a coordenação pode transferir alunos de sala. Peça para a secretaria ou para a coordenação fazer a transferência." };
+  }
+  const banco = bancoDemo();
+  const aluno = banco.alunos.find((item) => String(item.id_aluno) === String(idAluno));
+  if (!aluno) return { ok: false, erro: "Aluno não encontrado." };
+  if (String(aluno.status).toLowerCase() !== "ativo") {
+    return { ok: false, erro: "Este aluno não está ativo, então não pode ser transferido." };
+  }
+  const destino = banco.classes.find((classe) =>
+    String(classe.id_classe) === String(idClasseDestino) && String(classe.ativa) === "1");
+  if (!destino) return { ok: false, erro: "Sala de destino não encontrada ou inativa." };
+  if (String(aluno.id_classe) === String(idClasseDestino)) {
+    return { ok: false, erro: "O aluno já está nesta sala. Escolha uma sala de destino diferente." };
+  }
+  const duplicado = banco.alunos.some((item) =>
+    String(item.id_aluno) !== String(idAluno) &&
+    String(item.id_classe) === String(idClasseDestino) &&
+    normalizarNome(item.nome_aluno) === normalizarNome(aluno.nome_aluno) &&
+    String(item.status).toLowerCase() === "ativo");
+  if (duplicado) return { ok: false, erro: "Já existe aluno ativo com este nome na sala de destino." };
+  const idOrigem = aluno.id_classe;
+  aluno.id_classe = destino.id_classe;
+  salvarBancoDemo(banco);
+  return { ok: true, idAluno, idClasseOrigem: idOrigem, idClasseDestino: destino.id_classe, mensagem: "Aluno transferido de sala." };
+}
+
 function pendencias() {
   const lista = lerJSON(CHAVE_PENDENCIAS, []);
   return Array.isArray(lista) ? lista : [];
@@ -645,6 +681,7 @@ function sair() {
   estado.sessao = null;
   estado.dados = null;
   estado.chamada = null;
+  estado.transferencia = null;
   estado.erro = "";
   localStorage.removeItem(CHAVE_SESSAO);
   renderizar();
@@ -1029,6 +1066,55 @@ async function salvarChamadaAtual() {
   }
 }
 
+
+function painelTransferencia(aluno, classeAtual) {
+  const t = estado.transferencia;
+  const abertaAqui = t && String(t.idAluno) === String(aluno.id_aluno);
+  if (!abertaAqui) {
+    return `<div class="transfer-row">
+      <button class="btn btn-secondary" type="button" data-transferir="${escapar(aluno.id_aluno)}"
+        aria-label="Transferir ${escapar(aluno.nome_aluno)} de sala">Transferir de sala</button>
+    </div>`;
+  }
+  const destinos = (estado.dados.classes || [])
+    .filter((classe) => String(classe.id_classe) !== String(classeAtual.id_classe));
+  if (!destinos.length) {
+    return `<div class="transfer-panel">
+      <p class="muted" style="margin-top:0">Não há outra sala ativa para transferir.</p>
+      <button class="btn btn-secondary" type="button" data-cancelar-transferencia>Fechar</button>
+    </div>`;
+  }
+  if (t.revisando) {
+    const destino = classePorId(t.destino);
+    return `<div class="transfer-panel" role="group" aria-label="Confirmar transferência de ${escapar(aluno.nome_aluno)}">
+      <p style="margin-top:0"><strong>Confirmar transferência?</strong></p>
+      <p>Transferir <strong>${escapar(aluno.nome_aluno)}</strong> de
+        <strong>${escapar(classeAtual.nome_classe)}</strong> para
+        <strong>${escapar(destino?.nome_classe || "sala escolhida")}</strong>?</p>
+      <p class="small muted">O histórico de presenças do aluno é mantido.</p>
+      <div class="btn-row">
+        <button class="btn btn-primary" type="button" data-confirmar-transferencia ${t.salvando ? "disabled" : ""}>
+          ${t.salvando ? "Transferindo…" : "Confirmar transferência"}</button>
+        <button class="btn btn-secondary" type="button" data-voltar-transferencia ${t.salvando ? "disabled" : ""}>Voltar</button>
+      </div>
+    </div>`;
+  }
+  return `<form class="transfer-panel" data-form-transferencia>
+    <div class="field">
+      <label for="destino-transferencia">Transferir ${escapar(aluno.nome_aluno)} para</label>
+      <select id="destino-transferencia" required>
+        <option value="">Escolha a sala de destino…</option>
+        ${destinos.map((classe) => `<option value="${escapar(classe.id_classe)}" ${String(t.destino) === String(classe.id_classe) ? "selected" : ""}>${escapar(classe.nome_classe)}</option>`).join("")}
+      </select>
+      <span class="hint">Sala atual: ${escapar(classeAtual.nome_classe)}. Nada muda até você confirmar na próxima tela.</span>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-primary" type="submit">Revisar transferência</button>
+      <button class="btn btn-secondary" type="button" data-cancelar-transferencia>Cancelar</button>
+    </div>
+  </form>`;
+}
+
 function telaClasses() {
   const classes = estado.dados.classes || [];
   const aberta = classePorId(estado.classeAberta);
@@ -1049,6 +1135,7 @@ function telaClasses() {
             <span class="badge badge-ok">Ativo</span>
           </div>
           ${faltasSeguidas(aluno.id_aluno) ? `<p><span class="badge badge-warning">3 faltas seguidas — vale procurar</span></p>` : ""}
+          ${estado.sessao.perfil === "coordenacao" ? painelTransferencia(aluno, aberta) : ""}
         </article>`).join("")}</div>`
         : `<section class="card empty">Nenhum aluno ativo nesta classe.</section>`}
       ${podeLancar(aberta.id_classe) ? `
@@ -1097,12 +1184,65 @@ function ligarClasses() {
   document.querySelectorAll("[data-abrir-classe]").forEach((botao) => {
     botao.addEventListener("click", () => {
       estado.classeAberta = botao.dataset.abrirClasse;
+      estado.transferencia = null;
       renderizar();
     });
   });
   document.querySelector("[data-voltar-classes]")?.addEventListener("click", () => {
     estado.classeAberta = null;
+    estado.transferencia = null;
     renderizar();
+  });
+
+  document.querySelectorAll("[data-transferir]").forEach((botao) => {
+    botao.addEventListener("click", () => {
+      estado.transferencia = { idAluno: botao.dataset.transferir, destino: "", revisando: false, salvando: false };
+      renderizar(false);
+      document.querySelector("#destino-transferencia")?.focus();
+    });
+  });
+  document.querySelector("[data-cancelar-transferencia]")?.addEventListener("click", () => {
+    estado.transferencia = null;
+    renderizar(false);
+  });
+  document.querySelector("[data-form-transferencia]")?.addEventListener("submit", (evento) => {
+    evento.preventDefault();
+    const destino = document.querySelector("#destino-transferencia")?.value || "";
+    if (!destino) {
+      mostrarToast("Escolha a sala de destino.", true);
+      return;
+    }
+    estado.transferencia.destino = destino;
+    estado.transferencia.revisando = true;
+    renderizar(false);
+    document.querySelector("[data-confirmar-transferencia]")?.focus();
+  });
+  document.querySelector("[data-voltar-transferencia]")?.addEventListener("click", () => {
+    if (estado.transferencia) estado.transferencia.revisando = false;
+    renderizar(false);
+  });
+  document.querySelector("[data-confirmar-transferencia]")?.addEventListener("click", async () => {
+    const t = estado.transferencia;
+    if (!t || t.salvando) return;
+    const aluno = alunosAtivos().find((item) => String(item.id_aluno) === String(t.idAluno));
+    const destino = classePorId(t.destino);
+    t.salvando = true;
+    renderizar(false);
+    try {
+      const resposta = await apiTransferir(estado.sessao, t.idAluno, t.destino);
+      if (!resposta.ok) throw new Error(resposta.erro || "Não foi possível transferir o aluno.");
+      estado.transferencia = null;
+      await recarregarDados(false);
+      mostrarToast(`${aluno?.nome_aluno || "Aluno"} foi transferido(a) para ${destino?.nome_classe || "a nova sala"}.`);
+      renderizar(false);
+    } catch (erro) {
+      if (estado.transferencia) {
+        estado.transferencia.salvando = false;
+        estado.transferencia.revisando = false;
+      }
+      mostrarToast(erro.message || "Não foi possível transferir. Confira a internet.", true);
+      renderizar(false);
+    }
   });
   document.querySelector("#form-matricula")?.addEventListener("submit", async (evento) => {
     evento.preventDefault();
