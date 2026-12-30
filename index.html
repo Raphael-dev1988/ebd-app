@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0B1230">
+  <meta name="description" content="Aplicativo da Escola Bíblica Dominical: chamada, classes, relatório e devocional.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="EBD">
+  <title>EBD — Escola Bíblica Dominical</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,560;0,9..144,650;1,9..144,560&display=swap" rel="stylesheet">
+  <link rel="preload" as="image" href="assets/hero-biblia.webp" type="image/webp">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+  <div id="app" aria-busy="true">
+    <main class="loading-screen" id="conteudo">
+      <div class="brand-mark" aria-hidden="true">EBD</div>
+      <p>Carregando…</p>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+  <noscript>
+    <main class="noscript">
+      <h1>EBD</h1>
+      <p>Este aplicativo precisa de JavaScript ativado no navegador.</p>
+    </main>
+  </noscript>
+  <script src="config.js"></script>
+  <script src="app.js" defer></script>
+</body>
+</html>

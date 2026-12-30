@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">EBD</title>
+  <desc id="desc">Livro aberto em creme e dourado sobre fundo azul-marinho profundo</desc>
+  <defs>
+    <linearGradient id="fundo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#16225C"/>
+      <stop offset="1" stop-color="#0B1230"/>
+    </linearGradient>
+    <linearGradient id="ouro" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E8C65A"/>
+      <stop offset="1" stop-color="#C9A227"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#fundo)"/>
+  <rect x="22" y="22" width="468" height="468" rx="80" fill="none" stroke="url(#ouro)" stroke-width="6" opacity=".85"/>
+  <path d="M256 142c-42-31-96-42-150-34v258c54-8 108 3 150 34 42-31 96-42 150-34V108c-54-8-108 3-150 34Z" fill="#FBF6EA"/>
+  <path d="M256 142v258" stroke="url(#ouro)" stroke-width="18" stroke-linecap="round"/>
+  <path d="M142 166c28-3 55 2 80 15M142 220c28-3 55 2 80 15M142 274c28-3 55 2 80 15M370 166c-28-3-55 2-80 15M370 220c-28-3-55 2-80 15M370 274c-28-3-55 2-80 15" fill="none" stroke="#16225C" stroke-width="15" stroke-linecap="round" opacity=".72"/>
+  <path d="M256 62v58M229 89h54" stroke="url(#ouro)" stroke-width="22" stroke-linecap="round"/>
+</svg>
