@@ -771,7 +771,7 @@ function telaInicio() {
 
     <section class="card community-card" style="margin-top:1rem" aria-labelledby="titulo-comunidade">
       <figure>
-        <img src="assets/classe-ebd.webp" alt="Ilustração de uma classe da Escola Bíblica Dominical estudando a Bíblia ao redor da mesa" loading="lazy">
+        <img src="assets/classe-ebd.webp" alt="Pergaminho se transformando em Bíblia aberta" loading="lazy">
         <figcaption class="community-caption">
           <h3 id="titulo-comunidade">Aprendendo juntos, na Palavra</h3>
           <p>Cada domingo é uma oportunidade de abrir a Bíblia em comunidade, acolher quem chega e cuidar de quem faltou.</p>
